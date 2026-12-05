@@ -116,3 +116,28 @@ end;
 $$;
 revoke all on function public.apply_verified_product_publish_payment(text,bigint,text,uuid,uuid) from public,anon,authenticated;
 grant execute on function public.apply_verified_product_publish_payment(text,bigint,text,uuid,uuid) to service_role;
+
+-- Moderation decisions and their audit records commit atomically.
+create or replace function public.admin_moderate_product(p_actor uuid,p_product_id uuid,p_decision text)
+returns public.product_status
+language plpgsql security definer set search_path = ''
+as $$
+declare product_row public.products%rowtype; next_status public.product_status;
+begin
+  if not exists(select 1 from public.profiles where id=p_actor and role='super_admin') then
+    raise exception 'Super Admin role required';
+  end if;
+  if p_decision not in ('approve','reject') then raise exception 'Invalid moderation decision'; end if;
+  select * into product_row from public.products where id=p_product_id for update;
+  if not found or product_row.status <> 'pending_approval' then raise exception 'Product is not awaiting approval'; end if;
+  next_status := case when p_decision='approve' then 'published'::public.product_status else 'rejected'::public.product_status end;
+  update public.products set status=next_status,published_at=case when next_status='published' then now() else null end,updated_at=now()
+  where id=p_product_id;
+  insert into public.admin_audit_logs(actor_id,action,target_type,target_id,before_data,after_data)
+  values(p_actor,case when p_decision='approve' then 'product.approved' else 'product.rejected' end,
+    'product',p_product_id::text,jsonb_build_object('status',product_row.status),jsonb_build_object('status',next_status));
+  return next_status;
+end;
+$$;
+revoke all on function public.admin_moderate_product(uuid,uuid,text) from public,anon,authenticated;
+grant execute on function public.admin_moderate_product(uuid,uuid,text) to service_role;
