@@ -1,9 +1,11 @@
 "use client";
 import Link from "next/link";
 import {useEffect,useState} from "react";
+type GuestOrder={order_number:string;payment_status:string;total_minor:number};
+type GuestItem={product_name_snapshot:string;quantity:number;line_total_minor:number};
 export default function CheckoutCompletePage(){
  const [state,setState]=useState<"loading"|"paid"|"pending"|"error">("loading");
- const [order,setOrder]=useState<any>(null);const [items,setItems]=useState<any[]>([]);
+ const [order,setOrder]=useState<GuestOrder|null>(null);const [items,setItems]=useState<GuestItem[]>([]);
  useEffect(()=>{
   const params=new URLSearchParams(window.location.search);const access=params.get("access")??"";const reference=params.get("reference")??"";
   if(!access||!reference){setState("error");return;}
@@ -11,7 +13,7 @@ export default function CheckoutCompletePage(){
   async function load(){
    try{
     const response=await fetch("/api/orders/guest?access="+encodeURIComponent(access)+"&reference="+encodeURIComponent(reference),{cache:"no-store"});
-    const data=await response.json();if(!response.ok)throw new Error(data.error);
+    const data=await response.json() as {order:GuestOrder;items:GuestItem[];error?:string};if(!response.ok)throw new Error(data.error??"Order lookup failed.");
     if(cancelled)return;setOrder(data.order);setItems(data.items??[]);
     if(data.order.payment_status==="success")setState("paid");
     else if(data.order.payment_status==="abandoned"||data.order.payment_status==="failed")setState("error");
