@@ -1,0 +1,45 @@
+# Digital Market
+
+A multi-tenant marketplace for independent traders, built from scratch with Next.js, TypeScript, Supabase, and Paystack.
+
+## Confirmed product rules
+
+- Traders receive a three-calendar-month free grace period from their own registration timestamp.
+- After the grace period, trader subscription is USD 20 per three-month renewal period.
+- Subscription periods are trader-specific, not aligned to calendar quarters.
+- Customers can browse and check out as guests; customer account creation is optional.
+- A product is never public until its required publishing payment is verified server-side.
+- Trader subscription and product-publishing charges are separate payment types.
+- Only active, eligible traders may sell.
+- Tenant-owned data must be isolated by Supabase Row Level Security (RLS).
+
+## Stack
+
+- Next.js App Router and TypeScript
+- Supabase Auth, PostgreSQL, Storage, and Row Level Security
+- Paystack for Visa/card and Ghana Mobile Money payments
+- Tailwind CSS
+
+## Payment notes for Ghana
+
+Paystack documents Ghana Mobile Money support for MTN MoMo, Telecel Cash, and AirtelTigo Money. Mobile Money transactions use GHS. Visa is supported across Paystack markets. Paystack's published currency availability currently lists USD for Kenya and Nigeria, while GHS is available for Ghana. Therefore, the USD 20 subscription price must be converted to a GHS charge for a Ghana-based Paystack integration using an explicitly configured, auditable exchange rate unless Paystack confirms USD charging is enabled for this merchant account. Do not silently assume that a Ghana merchant account can charge USD.
+
+Mobile Money is not reusable for automatic recurring debits. The initial implementation should use trader-initiated renewals every three months, with server-side payment verification. Card auto-renewal must not be enabled unless a reusable authorization is explicitly obtained and the trader consents.
+
+## Getting started
+
+1. Use Node.js 22 or later.
+2. Copy `.env.example` to `.env.local`.
+3. Create a Supabase project and apply the SQL migration in `supabase/migrations`.
+4. Configure Supabase Auth redirect URLs and a private product image bucket.
+5. Add Paystack test keys.
+6. Install dependencies with `npm install`.
+7. Start development with `npm run dev`.
+
+## Environment variables
+
+See `.env.example`. Never expose `SUPABASE_SERVICE_ROLE_KEY` or `PAYSTACK_SECRET_KEY` to browser code.
+
+## Current implementation status
+
+This repository is at the initial foundation stage. The schema and integration boundaries are being established first. Full authentication screens, trader workflows, guest checkout, payment callbacks/webhooks, admin tooling, and end-to-end tests remain implementation milestones; they must not be represented as complete until verified.
