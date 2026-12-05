@@ -200,6 +200,24 @@ alter table public.order_items enable row level security;
 
 create policy "profiles_read_self_or_admin" on public.profiles
 for select to authenticated using (id = (select auth.uid()) or public.is_super_admin());
+create or replace function public.prevent_profile_role_escalation()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+  if new.role is distinct from old.role and not public.is_super_admin() then
+    raise exception 'Only a Super Administrator can change account roles';
+  end if;
+  return new;
+end;
+$;
+
+create trigger protect_profile_role
+before update on public.profiles
+for each row execute procedure public.prevent_profile_role_escalation();
+
 create policy "profiles_update_self_or_admin" on public.profiles
 for update to authenticated using (id = (select auth.uid()) or public.is_super_admin())
 with check (id = (select auth.uid()) or public.is_super_admin());
@@ -226,10 +244,19 @@ for insert to authenticated with check (
   trader_id = (select auth.uid())
   and public.has_active_trader_access(trader_id)
   and status in ('draft', 'pending_payment')
+  and exists (select 1 from public.shops sh where sh.id = shop_id and sh.trader_id = trader_id)
 );
 create policy "products_owner_update" on public.products
-for update to authenticated using (trader_id = (select auth.uid()) or public.is_super_admin())
-with check (trader_id = (select auth.uid()) or public.is_super_admin());
+for update to authenticated
+using (trader_id = (select auth.uid()) or public.is_super_admin())
+with check (
+  public.is_super_admin()
+  or (
+    trader_id = (select auth.uid())
+    and status <> 'published'
+    and exists (select 1 from public.shops sh where sh.id = shop_id and sh.trader_id = trader_id)
+  )
+);
 
 create policy "product_images_owner_manage" on public.product_images
 for all to authenticated using (trader_id = (select auth.uid()) or public.is_super_admin())
@@ -245,7 +272,13 @@ for select to authenticated using (trader_id = (select auth.uid()) or public.is_
 -- Orders are deliberately not publicly selectable. Guest order lookup must use a server endpoint
 -- that hashes and compares a high-entropy access token; never expose guest token hashes.
 create policy "orders_owner_admin_read" on public.orders
-for select to authenticated using (public.is_super_admin());
+for select to authenticated using (
+  public.is_super_admin()
+  or exists (
+    select 1 from public.order_items oi
+    where oi.order_id = id and oi.trader_id = (select auth.uid())
+  )
+);
 create policy "order_items_trader_read" on public.order_items
 for select to authenticated using (trader_id = (select auth.uid()) or public.is_super_admin());
 
