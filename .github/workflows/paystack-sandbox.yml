@@ -1,0 +1,51 @@
+name: Paystack Sandbox Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Initialize a test checkout or verify a completed test payment"
+        required: true
+        type: choice
+        options:
+          - initialize
+          - verify
+      reference:
+        description: "Reference returned by the initialize action (required for verify)"
+        required: false
+        type: string
+      expected_amount_minor:
+        description: "Expected GHS amount in pesewas (required for verify)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PAYSTACK_SECRET_KEY: ${{ secrets.PAYSTACK_TEST_SECRET_KEY }}
+      PAYSTACK_SANDBOX_EMAIL: sandbox-checkout@example.com
+      PAYSTACK_SANDBOX_AMOUNT_MINOR: "1000"
+      PAYSTACK_SANDBOX_REFERENCE: ${{ inputs.reference }}
+      PAYSTACK_SANDBOX_EXPECTED_AMOUNT_MINOR: ${{ inputs.expected_amount_minor }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Require Paystack test secret
+        run: |
+          if [[ "$PAYSTACK_SECRET_KEY" != sk_test_* ]]; then
+            echo "::error::Add PAYSTACK_TEST_SECRET_KEY with a Paystack test-mode secret key (sk_test_...)."
+            exit 1
+          fi
+      - name: Initialize sandbox checkout
+        if: ${{ inputs.action == 'initialize' }}
+        run: node scripts/paystack-sandbox.mjs init
+      - name: Verify completed sandbox payment
+        if: ${{ inputs.action == 'verify' }}
+        run: node scripts/paystack-sandbox.mjs verify
