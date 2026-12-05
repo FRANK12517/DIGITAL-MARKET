@@ -7,7 +7,7 @@ export default function CheckoutCompletePage(){
  const [state,setState]=useState<"loading"|"paid"|"pending"|"error">("loading");
  const [order,setOrder]=useState<GuestOrder|null>(null);const [items,setItems]=useState<GuestItem[]>([]);
  useEffect(()=>{
-  const params=new URLSearchParams(window.location.search);const access=params.get("access")??"";const reference=params.get("reference")??"";
+  const params=new URLSearchParams(window.location.search);const access=sessionStorage.getItem("digital-market-order-access")??"";const reference=params.get("reference")??sessionStorage.getItem("digital-market-order-reference")??"";
   if(!access||!reference){setState("error");return;}
   let cancelled=false;let attempts=0;
   async function load(){
