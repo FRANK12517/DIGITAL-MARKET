@@ -119,3 +119,7 @@ revoke all on function public.admin_update_marketplace_settings(uuid, jsonb, tex
   from public, anon, authenticated;
 grant execute on function public.admin_update_marketplace_settings(uuid, jsonb, text, text)
   to service_role;
+
+-- Explicit service-role privileges for trusted server reads and append-only audit writes.
+grant select, insert, update on public.marketplace_billing_settings to service_role;
+grant select, insert on public.admin_audit_logs to service_role;
