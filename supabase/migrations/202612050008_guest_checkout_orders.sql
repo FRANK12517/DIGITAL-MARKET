@@ -149,8 +149,20 @@ begin
   select * into order_row from public.orders where id=payment_row.order_id for update;
   if not found then raise exception 'Order not found'; end if;
   if payment_row.status='success' and order_row.payment_status='success' then return order_row.id; end if;
-  if order_row.payment_status <> 'initialized' or order_row.reservation_expires_at < now() then
-    raise exception 'Order reservation has expired or is no longer payable';
+  -- A late successful charge after stock was released must be recorded, but never auto-fulfilled.
+  -- Super Admin must resolve the payment/stock conflict before a trader can process it.
+  if order_row.payment_status='abandoned'
+     or order_row.reservation_expires_at is null
+     or order_row.reservation_expires_at < now() then
+    update public.payment_transactions set status='success',verified_at=now(),updated_at=now()
+      where id=payment_row.id;
+    update public.orders set payment_status='success',fulfilment_status='payment_review',
+      paid_at=now(),reservation_expires_at=null,updated_at=now()
+      where id=order_row.id;
+    return order_row.id;
+  end if;
+  if order_row.payment_status <> 'initialized' then
+    raise exception 'Order is no longer payable';
   end if;
   update public.payment_transactions set status='success',verified_at=now(),updated_at=now()
     where id=payment_row.id;
@@ -227,6 +239,9 @@ begin
   select * into order_row from public.orders where id=item_row.order_id for update;
   if not found or order_row.payment_status <> 'success' then
     raise exception 'Only paid orders can be fulfilled';
+  end if;
+  if order_row.fulfilment_status='payment_review' then
+    raise exception 'Super Admin review is required before fulfilment';
   end if;
   if item_row.fulfilment_status='delivered' then
     raise exception 'Delivered order items cannot be changed';
