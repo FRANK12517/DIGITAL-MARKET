@@ -9,7 +9,8 @@ declare
   unsafe_writes text[] := array[]::text[];
   missing_policies text[] := array[]::text[];
   bad_functions text[] := array[]::text[];
-  bucket_public boolean;
+  required_function text;
+  missing_functions text[] := array[]::text[];
 begin
   foreach required_table in array array[
     'profiles','shops','subscriptions','products','product_images',
@@ -48,6 +49,29 @@ begin
     raise exception 'Client write privileges detected on protected tables: %',array_to_string(unsafe_writes,', ');
   end if;
 
+  -- Every trusted server RPC must exist and be service-role-only.
+  foreach required_function in array array[
+    'public.apply_verified_subscription_payment(text,bigint,text)',
+    'public.apply_verified_product_publish_payment(text,bigint,text,uuid,uuid)',
+    'public.apply_verified_customer_order_payment(text,bigint,text)',
+    'public.create_guest_checkout(text,text,text,text,jsonb,jsonb,text)',
+    'public.expire_guest_order_reservations()',
+    'public.update_trader_order_item_status(uuid,uuid,text)',
+    'public.admin_update_marketplace_settings(uuid,jsonb,text,text)',
+    'public.admin_moderate_product(uuid,uuid,text)',
+    'public.submit_product_for_publication(uuid,uuid)',
+    'public.claim_paystack_webhook_event(text,text,text,jsonb)',
+    'public.complete_paystack_webhook_event(uuid)',
+    'public.fail_paystack_webhook_event(uuid,text)'
+  ] loop
+    if to_regprocedure(required_function) is null then
+      missing_functions := array_append(missing_functions,required_function);
+    end if;
+  end loop;
+  if cardinality(missing_functions)>0 then
+    raise exception 'Missing trusted RPCs: %',array_to_string(missing_functions,', ');
+  end if;
+
   -- Ensure the SECURITY DEFINER RPCs that move money, create orders, moderate,
   -- release stock, or mutate fulfilment are service-role-only.
   for protected_function in
@@ -77,8 +101,7 @@ begin
       bad_functions := array_append(bad_functions,protected_function.proname||'('||protected_function.args||') lacks service_role EXECUTE');
     end if;
     if not exists (
-      select 1 from unnest(protected_function.acl) a
-      cross join lateral aclexplode(array[a]) x
+      select 1 from aclexplode(protected_function.acl) x
       where x.grantee=0 and x.privilege_type='EXECUTE'
     ) then
       -- No PUBLIC execute grant is expected for protected RPCs.
@@ -113,6 +136,15 @@ begin
   end if;
   if not exists(select 1 from pg_policies where schemaname='public' and tablename='order_items' and policyname='order_items_trader_read') then
     raise exception 'Trader order-item isolation policy is missing';
+  end if;
+  if not exists(select 1 from pg_policies where schemaname='public' and tablename='product_images' and policyname='product_images_owner_insert')
+     or not exists(select 1 from pg_policies where schemaname='storage' and tablename='objects' and policyname='product_image_objects_owner_insert') then
+    raise exception 'Product image lifecycle write policies are missing';
+  end if;
+  if has_table_privilege('anon','public.orders','SELECT')
+     or has_table_privilege('anon','public.order_items','SELECT')
+     or has_table_privilege('anon','public.payment_transactions','SELECT') then
+    raise exception 'Anonymous role can read private order/payment records';
   end if;
 
   raise notice 'PASS: required tables, RLS, client write restrictions, trusted RPC grants, SECURITY DEFINER search_path, private product storage and core isolation policies verified.';
