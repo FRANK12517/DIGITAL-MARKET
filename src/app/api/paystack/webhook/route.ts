@@ -22,8 +22,13 @@ export async function POST(request:Request){
    }else if(payment.purpose==="product_publish"){
     const meta=verified.metadata??{};if(!payment.trader_id||!payment.product_id||meta.purpose!=="product_publish"||meta.trader_id!==payment.trader_id||meta.product_id!==payment.product_id)throw new Error("Product publishing payment metadata mismatch.");
     const {error:applyError}=await admin.rpc("apply_verified_product_publish_payment",{p_payment_reference:reference,p_verified_amount_minor:verified.amount,p_verified_currency:verified.currency,p_product_id:payment.product_id,p_trader_id:payment.trader_id});if(applyError)throw applyError;
+   }else if(payment.purpose==="customer_order"){
+    const meta=verified.metadata??{};
+    if(meta.purpose!=="customer_order"||meta.order_id!==payment.metadata?.order_id)throw new Error("Customer order payment metadata mismatch.");
+    const {error:applyError}=await admin.rpc("apply_verified_customer_order_payment",{p_payment_reference:reference,p_verified_amount_minor:verified.amount,p_verified_currency:verified.currency});
+    if(applyError)throw applyError;
    }else{
-    const {error:updateError}=await admin.from("payment_transactions").update({status:"success",verified_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",payment.id);if(updateError)throw updateError;
+    throw new Error("Unsupported payment purpose.");
    }
   }
   const {error:completeError}=await admin.rpc("complete_paystack_webhook_event",{p_event_id:eventRowId});if(completeError)throw completeError;
