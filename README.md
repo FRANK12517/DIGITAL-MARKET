@@ -30,7 +30,7 @@ Mobile Money is not reusable for automatic recurring debits. The initial impleme
 
 1. Use Node.js 22 or later.
 2. Copy `.env.example` to `.env.local`.
-3. Create a Supabase project and apply the SQL migration in `supabase/migrations`.
+3. Create a dedicated Supabase test project first. Review and apply the ordered migrations only after the dry-run plan is confirmed.
 4. Configure Supabase Auth redirect URLs and a private product image bucket.
 5. Add Paystack test keys.
 6. Install dependencies with `npm install`.
@@ -42,4 +42,4 @@ See `.env.example`. Configure `CRON_SECRET` for the protected `/api/cron/expire-
 
 ## Current implementation status
 
-Phases 1–5 have implementation commits on `codex/marketplace-foundation`: subscription billing and webhook hardening, Super Admin foundation, trader onboarding, product management/publishing, and guest shopping/checkout/order management. The implementation has not yet been validated by a local install, lint, TypeScript build, Supabase migration execution, RLS integration tests, Paystack sandbox payments, or a production deployment. Do not apply migrations or enable live checkout until those checks pass.
+Phases 1–5 are implemented on `codex/marketplace-foundation`. The security verification phase adds migration `202612050009_security_privilege_hardening.sql`, a read-only SQL audit, timestamped Paystack webhook signature verification (`Paystack-Signature`) with legacy fallback, signature unit tests, and manual GitHub Actions workflows for a dedicated Supabase test database and Paystack test-mode transactions. GitHub Actions is validating these latest changes. No hosted Supabase project has been provisioned or connected from this session, no migration has been applied to a database, and no Paystack test transaction or webhook has been executed. Follow `docs/SECURITY-AND-PAYSTACK-VERIFICATION.md`; do not merge or enable live payments until its evidence checklist is complete.
