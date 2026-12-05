@@ -6,17 +6,20 @@ export const runtime="nodejs";
 
 export async function POST(request:Request){
  try{
-  const body=await request.json();
+  const parsed:unknown=await request.json();
+  if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))return NextResponse.json({error:"Invalid checkout request."},{status:400});
+  const body=parsed as Record<string,unknown>;
   const name=typeof body.customerName==="string"?body.customerName.trim():"";
   const email=typeof body.customerEmail==="string"?body.customerEmail.trim().toLowerCase():"";
   const phone=typeof body.customerPhone==="string"?body.customerPhone.trim():"";
-  const items=Array.isArray(body.items)?body.items:[];
-  const address=body.deliveryAddress&&typeof body.deliveryAddress==="object"&&!Array.isArray(body.deliveryAddress)?body.deliveryAddress:{};
+  const items:unknown[]=Array.isArray(body.items)?body.items:[];
+  const rawAddress=body.deliveryAddress&&typeof body.deliveryAddress==="object"&&!Array.isArray(body.deliveryAddress)?body.deliveryAddress as Record<string,unknown>:{};
+  const address={address:typeof rawAddress.address==="string"?rawAddress.address.trim().slice(0,1000):""};
   if(name.length<2||name.length>160||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||phone.length<7||phone.length>30)
    return NextResponse.json({error:"Enter a valid name, email address and phone number."},{status:400});
   if(items.length<1||items.length>30)return NextResponse.json({error:"Your cart must contain between 1 and 30 products."},{status:400});
-  const normalized=items.map((item: any)=>({productId:String(item.productId??""),quantity:Number(item.quantity)}));
-  if(normalized.some((item:any)=>!/^[0-9a-f-]{36}$/i.test(item.productId)||!Number.isInteger(item.quantity)||item.quantity<1||item.quantity>99))
+  const normalized=items.map((item:unknown)=>{const value=item&&typeof item==="object"&&!Array.isArray(item)?item as Record<string,unknown>:{};return {productId:typeof value.productId==="string"?value.productId:"",quantity:Number(value.quantity)};});
+  if(normalized.some(item=>!/^[0-9a-f-]{36}$/i.test(item.productId)||!Number.isInteger(item.quantity)||item.quantity<1||item.quantity>99))
    return NextResponse.json({error:"One or more cart items are invalid."},{status:400});
   const token=randomBytes(32).toString("hex");
   const tokenHash=createHash("sha256").update(token).digest("hex");
