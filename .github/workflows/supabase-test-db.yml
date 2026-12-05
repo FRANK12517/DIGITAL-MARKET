@@ -42,14 +42,19 @@ jobs:
         if: ${{ inputs.apply_migrations }}
         run: npx --yes supabase@latest db push --yes --remote="$SUPABASE_TEST_DB_URL"
       - name: Check migration history
+        if: ${{ inputs.apply_migrations }}
         run: npx --yes supabase@latest migration list --remote="$SUPABASE_TEST_DB_URL"
       - name: Install PostgreSQL client
+        if: ${{ inputs.apply_migrations }}
         run: |
           sudo apt-get update
           sudo apt-get install --yes postgresql-client
       - name: Run read-only database security audit
+        if: ${{ inputs.apply_migrations }}
         run: psql "$SUPABASE_TEST_DB_URL" --set=ON_ERROR_STOP=1 --file=supabase/verification/security-audit.sql
       - name: Run Supabase database advisors
-        run: npx --yes supabase@latest db advisors --remote="$SUPABASE_TEST_DB_URL"
+        if: ${{ inputs.apply_migrations }}
+        run: npx --yes supabase@latest db advisors --remote="$SUPABASE_TEST_DB_URL" --fail-on error
       - name: Run Supabase SQL lint
+        if: ${{ inputs.apply_migrations }}
         run: npx --yes supabase@latest db lint --remote="$SUPABASE_TEST_DB_URL" --fail-on error
