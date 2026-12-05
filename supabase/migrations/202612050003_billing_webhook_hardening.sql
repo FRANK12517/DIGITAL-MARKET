@@ -88,3 +88,19 @@ revoke all on function public.fail_paystack_webhook_event(uuid, text)
   from public, anon, authenticated;
 grant execute on function public.fail_paystack_webhook_event(uuid, text)
   to service_role;
+
+-- Public image visibility must match product, shop, and trader eligibility.
+drop policy if exists "product_images_public_read" on public.product_images;
+create policy "product_images_public_read" on public.product_images
+for select to anon, authenticated
+using (
+  exists (
+    select 1
+    from public.products p
+    join public.shops sh on sh.id = p.shop_id
+    where p.id = product_id
+      and p.status = 'published'
+      and sh.is_active = true
+      and public.has_active_trader_access(p.trader_id)
+  )
+);
