@@ -15,6 +15,7 @@ export default function CartPage(){
     items:cart.map(x=>({productId:x.productId,quantity:x.quantity}))
    })});
    const payload=await response.json();if(!response.ok)throw new Error(payload.error??"Checkout could not be started.");
+   sessionStorage.setItem("digital-market-order-access",payload.accessToken);sessionStorage.setItem("digital-market-order-reference",payload.reference);
    localStorage.removeItem("digital-market-cart");window.location.assign(payload.authorizationUrl);
   }catch(e){setError(e instanceof Error?e.message:"Checkout failed.");setBusy(false);}
  }
