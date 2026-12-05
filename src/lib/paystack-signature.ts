@@ -41,7 +41,9 @@ export function verifyPaystackWebhookSignature(
 
   // Legacy X-Paystack-Signature: HMAC-SHA512(raw body, API secret key).
   if (!legacySignature || !/^[a-f0-9]{128}$/i.test(legacySignature)) return false;
-  const expected = createHmac("sha512", getSecretKey()).update(rawBody, "utf8").digest();
+  const apiSecret = process.env.PAYSTACK_SECRET_KEY;
+  if (!apiSecret) return false;
+  const expected = createHmac("sha512", apiSecret).update(rawBody, "utf8").digest();
   const received = Buffer.from(legacySignature, "hex");
   return received.length === expected.length && timingSafeEqual(received, expected);
 }
