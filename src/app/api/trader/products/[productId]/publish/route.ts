@@ -8,13 +8,14 @@ export async function POST(request:Request,{params}:{params:Promise<{productId:s
  try{
   const {productId}=await params;const supabase=await createSupabaseServerClient();const {data:{user}}=await supabase.auth.getUser();if(!user?.email)return NextResponse.json({error:"Authentication required."},{status:401});
   const admin=createSupabaseAdminClient();const [{data:product},{data:settings},{data:sub}]=await Promise.all([
-   admin.from("products").select("id,trader_id,name,status").eq("id",productId).single(),
+   admin.from("products").select("id,trader_id,name,status,product_images(id)").eq("id",productId).single(),
    admin.from("marketplace_billing_settings").select("product_publish_fee_mode,product_publish_fee_minor,product_publish_fee_currency").eq("id",true).single(),
    admin.from("subscriptions").select("status,trial_ends_at,current_period_ends_at").eq("trader_id",user.id).single()
   ]);
   if(!product||product.trader_id!==user.id)return NextResponse.json({error:"Product not found."},{status:404});
   const now=Date.now(),active=(sub?.status==="trialing"&&Date.parse(sub.trial_ends_at)>now)||(sub?.status==="active"&&!!sub.current_period_ends_at&&Date.parse(sub.current_period_ends_at)>now);
   if(!active)return NextResponse.json({error:"Renew your trader subscription before publishing products."},{status:403});
+  if(!product.product_images?.length)return NextResponse.json({error:"Upload at least one product image before publishing."},{status:400});
   if(!settings)return NextResponse.json({error:"Marketplace publishing settings are unavailable."},{status:503});
   if(settings.product_publish_fee_mode==="free"){
    const {data:status,error}=await admin.rpc("submit_product_for_publication",{p_product_id:productId,p_trader_id:user.id});
