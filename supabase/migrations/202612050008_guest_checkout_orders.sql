@@ -66,7 +66,7 @@ begin
     order_currency,0,0,0,'initialized','pending',p_guest_token_hash,expires_at
   );
 
-  for item in select value from jsonb_array_elements(p_items) loop
+  for item in select value from jsonb_array_elements(p_items) order by value->>'productId' loop
     if coalesce(item->>'productId','') !~* '^[0-9a-f-]{36}$'
        or coalesce(item->>'quantity','') !~ '^[1-9][0-9]{0,2}$' then
       raise exception 'Invalid cart item';
