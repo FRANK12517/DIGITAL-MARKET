@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -42,7 +43,7 @@ export default function AdminLoginPage() {
         <label style={label}>Password<input style={input} type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></label>
         {error && <p role="alert" style={{ color: "#b91c1c", margin: 0 }}>{error}</p>}
         <button disabled={busy} style={button}>{busy ? "Signing in…" : "Sign in securely"}</button>
-        <a href="/" style={{ textAlign: "center", color: "#14532d" }}>Return to marketplace</a>
+        <Link href="/" style={{ textAlign: "center", color: "#14532d" }}>Return to marketplace</Link>
       </form>
     </main>
   );
