@@ -37,7 +37,7 @@ export async function POST(request:Request){
   try{
    const initialized=await initializePaystackTransaction({
     email,amount:Number(order.amount_minor),currency:"GHS",reference,
-    callback_url:`${appUrl.replace(/\/$/,"")}/checkout/complete?access=${encodeURIComponent(token)}`,
+    callback_url:`${appUrl.replace(/\/$/,"")}/checkout/complete`,
     channels:["card","mobile_money"],
     metadata:{purpose:"customer_order",order_id:order.order_id,order_number:order.order_number}
    });
