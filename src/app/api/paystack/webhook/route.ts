@@ -4,7 +4,7 @@ import {verifyPaystackTransaction,verifyPaystackWebhookSignature} from "@/lib/pa
 export const runtime="nodejs";
 type PaystackEvent={event?:string;data?:{id?:number;reference?:string}};
 export async function POST(request:Request){
- const rawBody=await request.text();if(!verifyPaystackWebhookSignature(rawBody,request.headers.get("x-paystack-signature")))return NextResponse.json({error:"Invalid webhook signature."},{status:401});
+ const rawBody=await request.text();if(!verifyPaystackWebhookSignature(rawBody,request.headers.get("paystack-signature"),request.headers.get("x-paystack-signature")))return NextResponse.json({error:"Invalid webhook signature."},{status:401});
  let event:PaystackEvent;try{event=JSON.parse(rawBody) as PaystackEvent;}catch{return NextResponse.json({error:"Invalid JSON payload."},{status:400});}
  if(!event.event||!event.data?.reference)return NextResponse.json({received:true,ignored:true});
  const reference=event.data.reference,eventId=`${event.event}:${event.data.id??reference}`,admin=createSupabaseAdminClient();
