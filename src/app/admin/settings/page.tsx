@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminSettingsPage() {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) redirect("/trader/login?next=/admin/settings");
+  if (!user) redirect("/admin/login?next=/admin/settings");
   const { data: profile } = await supabase.from("profiles").select("role").eq("id", user.id).single();
   if (profile?.role !== "super_admin") redirect("/");
 
