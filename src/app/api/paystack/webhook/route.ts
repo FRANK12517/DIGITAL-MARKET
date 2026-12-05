@@ -26,33 +26,32 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true, ignored: true });
   }
 
-  const eventId = `${event.event}:${event.data.id ?? event.data.reference}`;
+  const reference = event.data.reference;
+  const eventId = `${event.event}:${event.data.id ?? reference}`;
   const admin = createSupabaseAdminClient();
-  const { data: insertedEvent, error: eventInsertError } = await admin
-    .from("paystack_webhook_events")
-    .insert({
-      event_id: eventId,
-      event_type: event.event,
-      provider_reference: event.data.reference,
-      payload: event
-    })
-    .select("id")
-    .single();
 
-  if (eventInsertError?.code === "23505") {
-    return NextResponse.json({ received: true, duplicate: true });
-  }
-  if (eventInsertError || !insertedEvent) {
-    console.error("Could not persist Paystack webhook event", eventInsertError);
+  // The database function atomically claims new events and reclaims failed/stale
+  // events. A five-minute lease prevents concurrent deliveries processing twice.
+  const { data: eventRowId, error: claimError } = await admin.rpc("claim_paystack_webhook_event", {
+    p_event_id: eventId,
+    p_event_type: event.event,
+    p_provider_reference: reference,
+    p_payload: event
+  });
+
+  if (claimError) {
+    console.error("Could not claim Paystack webhook event", claimError);
     return NextResponse.json({ error: "Webhook could not be recorded." }, { status: 500 });
+  }
+  if (!eventRowId) {
+    return NextResponse.json({ received: true, duplicate: true });
   }
 
   try {
     if (event.event === "charge.success") {
-      const reference = event.data.reference;
       const { data: payment, error: paymentError } = await admin
         .from("payment_transactions")
-        .select("id,purpose,expected_amount_minor,expected_currency")
+        .select("id,trader_id,purpose,expected_amount_minor,expected_currency")
         .eq("provider_reference", reference)
         .single();
       if (paymentError || !payment) throw new Error("Payment reference is not recognized.");
@@ -61,11 +60,18 @@ export async function POST(request: Request) {
       if (verified.status !== "success" || verified.reference !== reference) {
         throw new Error("Paystack API did not confirm a successful payment.");
       }
-      if (Number(payment.expected_amount_minor) !== verified.amount || payment.expected_currency.trim() !== verified.currency) {
+      if (
+        Number(payment.expected_amount_minor) !== verified.amount ||
+        payment.expected_currency.trim() !== verified.currency
+      ) {
         throw new Error("Paystack verification amount/currency does not match the stored checkout.");
       }
 
       if (payment.purpose === "subscription") {
+        if (!payment.trader_id || verified.metadata?.purpose !== "subscription" ||
+            verified.metadata?.trader_id !== payment.trader_id) {
+          throw new Error("Verified payment metadata does not match the subscription owner and purpose.");
+        }
         const { error: renewalError } = await admin.rpc("apply_verified_subscription_payment", {
           payment_reference: reference,
           verified_amount_minor: verified.amount,
@@ -73,21 +79,28 @@ export async function POST(request: Request) {
         });
         if (renewalError) throw renewalError;
       } else {
-        const { error: markError } = await admin.from("payment_transactions").update({
-          status: "success", verified_at: new Date().toISOString(), updated_at: new Date().toISOString()
-        }).eq("id", payment.id);
-        if (markError) throw markError;
+        // Product publication and customer orders have separate fulfilment
+        // workflows. Never mark them successful or publish products here.
+        console.warn("Verified non-subscription payment requires its purpose workflow", {
+          reference,
+          purpose: payment.purpose
+        });
       }
     }
 
-    await admin.from("paystack_webhook_events").update({
-      processed_at: new Date().toISOString(),
-      processing_error: null
-    }).eq("id", insertedEvent.id);
+    const { error: completeError } = await admin.rpc("complete_paystack_webhook_event", {
+      p_event_id: eventRowId
+    });
+    if (completeError) throw completeError;
+
     return NextResponse.json({ received: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown webhook processing error";
-    await admin.from("paystack_webhook_events").update({ processing_error: message }).eq("id", insertedEvent.id);
+    const { error: failError } = await admin.rpc("fail_paystack_webhook_event", {
+      p_event_id: eventRowId,
+      p_error: message
+    });
+    if (failError) console.error("Could not release Paystack webhook event lease", failError);
     console.error("Paystack webhook processing failed", message);
     return NextResponse.json({ error: "Webhook processing failed; provider may retry." }, { status: 500 });
   }
