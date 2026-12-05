@@ -61,48 +61,16 @@ export async function PATCH(request: Request) {
   }
 
   const admin = createSupabaseAdminClient();
-  const { data: before, error: readError } = await admin.from("marketplace_billing_settings")
-    .select("*").eq("id", true).single();
-  if (readError || !before) {
-    return NextResponse.json({ error: "Marketplace settings are not initialized." }, { status: 500 });
-  }
+  const { data: updated, error: updateError } = await admin.rpc("admin_update_marketplace_settings", {
+    p_actor: access.user.id,
+    p_settings: parsed.data,
+    p_request_id: request.headers.get("x-request-id"),
+    p_user_agent: request.headers.get("user-agent")
+  });
 
-  const patch = { ...parsed.data, updated_at: new Date().toISOString(), updated_by: access.user.id };
-  if (parsed.data.usd_to_ghs_rate !== undefined) {
-    Object.assign(patch, { rate_updated_at: patch.updated_at, rate_updated_by: access.user.id });
-  }
-
-  const resultingMode = parsed.data.product_publish_fee_mode ?? before.product_publish_fee_mode;
-  const resultingFee = parsed.data.product_publish_fee_minor ?? before.product_publish_fee_minor;
-  if (resultingMode === "free" && resultingFee !== 0) {
-    return NextResponse.json({ error: "A free publishing model must have a zero fee." }, { status: 400 });
-  }
-  if (resultingMode === "per_product" && resultingFee <= 0) {
-    return NextResponse.json({ error: "A per-product publishing fee must be greater than zero." }, { status: 400 });
-  }
-
-  const { data: updated, error: updateError } = await admin.from("marketplace_billing_settings")
-    .update(patch).eq("id", true)
-    .select("subscription_price_usd_cents,usd_to_ghs_rate,rate_updated_at,product_publish_fee_mode,product_publish_fee_minor,product_publish_fee_currency,require_product_moderation,updated_at,updated_by")
-    .single();
   if (updateError || !updated) {
     console.error("Super Admin settings update failed", updateError);
-    return NextResponse.json({ error: "Settings could not be saved." }, { status: 500 });
-  }
-
-  const { error: auditError } = await admin.from("admin_audit_logs").insert({
-    actor_id: access.user.id,
-    action: "marketplace.settings.updated",
-    target_type: "marketplace_billing_settings",
-    target_id: "singleton",
-    before_data: before,
-    after_data: updated,
-    request_id: request.headers.get("x-request-id"),
-    user_agent: request.headers.get("user-agent")
-  });
-  if (auditError) {
-    console.error("Critical: settings saved but audit record failed", auditError);
-    return NextResponse.json({ error: "Settings were saved but the audit record failed. Contact support before making further changes." }, { status: 500 });
+    return NextResponse.json({ error: "Settings could not be saved. No change was committed unless the audit record was also written." }, { status: 500 });
   }
 
   return NextResponse.json({ settings: updated });
