@@ -7,7 +7,10 @@ Run this manually in the Supabase SQL Editor as the project owner. Replace the e
 ```sql
 begin;
 
-do $$
+-- Required: explicit, transaction-local opt-in recognized only for privileged SQL sessions.
+set local app.super_admin_bootstrap = 'on';
+
+do $
 declare
   target_user_id uuid;
   target_email text := 'replace-with-verified-admin@example.com';
