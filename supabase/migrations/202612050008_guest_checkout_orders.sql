@@ -33,12 +33,9 @@ declare
   shop_row public.shops%rowtype;
   order_id uuid := gen_random_uuid();
   order_no text := 'DM-' || upper(substr(replace(gen_random_uuid()::text,'-',''),1,12));
-  token_hash text;
   quantity_value integer;
   subtotal bigint := 0;
   line_total bigint;
-  item_count integer := 0;
-  item_currency text;
   order_currency text := 'GHS';
   expires_at timestamptz := now() + interval '30 minutes';
 begin
@@ -55,7 +52,7 @@ begin
      or p_guest_token_hash !~ '^[a-f0-9]{64}$' then
     raise exception 'Invalid checkout reference';
   end if;
-  if exists(select 1 from jsonb_array_elements(p_items) x group by x->>'productId' having count(*) > 1) then
+  if exists(select 1 from jsonb_array_elements(p_items) as entries(value) group by value->>'productId' having count(*) > 1) then
     raise exception 'Duplicate product lines are not allowed';
   end if;
 
@@ -97,7 +94,6 @@ begin
       raise exception 'Cart total exceeds supported payment limits';
     end if;
     subtotal := subtotal + line_total;
-    item_count := item_count + 1;
 
     update public.products set stock_quantity=stock_quantity-quantity_value,updated_at=now()
       where id=product_row.id;
@@ -110,6 +106,7 @@ begin
     );
   end loop;
 
+  if subtotal <= 0 then raise exception 'Free products cannot be purchased through paid checkout'; end if;
   update public.orders set subtotal_minor=subtotal,total_minor=subtotal,updated_at=now()
     where id=order_id;
   insert into public.payment_transactions(
@@ -171,13 +168,23 @@ grant execute on function public.apply_verified_customer_order_payment(text,bigi
 create or replace function public.expire_guest_order_reservations()
 returns integer language plpgsql security definer set search_path = ''
 as $$
-declare order_row public.orders%rowtype; item_row public.order_items%rowtype; released integer := 0;
+declare payment_row public.payment_transactions%rowtype; order_row public.orders%rowtype;
+        item_row public.order_items%rowtype; released integer := 0;
 begin
-  for order_row in
-    select * from public.orders
-    where payment_status='initialized' and reservation_expires_at < now()
-    order by reservation_expires_at for update skip locked
+  -- Lock payment first, then order: same lock order as the payment-verification RPC.
+  for payment_row in
+    select pt.* from public.payment_transactions pt
+    join public.orders o on o.id=pt.order_id
+    where pt.purpose='customer_order' and pt.status <> 'success'
+      and o.payment_status='initialized' and o.reservation_expires_at < now()
+    order by o.reservation_expires_at
+    for update of pt skip locked
   loop
+    select * into order_row from public.orders where id=payment_row.order_id for update;
+    if not found or order_row.payment_status <> 'initialized'
+       or order_row.reservation_expires_at is null or order_row.reservation_expires_at >= now() then
+      continue;
+    end if;
     for item_row in select * from public.order_items where order_id=order_row.id loop
       update public.products set stock_quantity=stock_quantity+item_row.quantity,updated_at=now()
         where id=item_row.product_id;
@@ -185,7 +192,7 @@ begin
     update public.orders set payment_status='abandoned',fulfilment_status='cancelled',
       reservation_expires_at=null,updated_at=now() where id=order_row.id;
     update public.payment_transactions set status='abandoned',updated_at=now()
-      where order_id=order_row.id and purpose='customer_order' and status <> 'success';
+      where id=payment_row.id and status <> 'success';
     released := released + 1;
   end loop;
   return released;
