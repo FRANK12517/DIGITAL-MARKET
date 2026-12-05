@@ -79,12 +79,15 @@ export async function POST(request: Request) {
         });
         if (renewalError) throw renewalError;
       } else {
-        // Product publication and customer orders have separate fulfilment
-        // workflows. Never mark them successful or publish products here.
-        console.warn("Verified non-subscription payment requires its purpose workflow", {
-          reference,
-          purpose: payment.purpose
-        });
+        // Record the verified charge, but leave product publication and order
+        // fulfilment to their own purpose-specific workflows.
+        const verifiedAt = new Date().toISOString();
+        const { error: paymentUpdateError } = await admin.from("payment_transactions").update({
+          status: "success",
+          verified_at: verifiedAt,
+          updated_at: verifiedAt
+        }).eq("id", payment.id);
+        if (paymentUpdateError) throw paymentUpdateError;
       }
     }
 
