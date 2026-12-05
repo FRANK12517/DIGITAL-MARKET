@@ -1,9 +1,10 @@
 import Link from "next/link";
+import {createSupabaseServerClient} from "@/lib/supabase/server";
 import {createSupabaseAdminClient} from "@/lib/supabase/admin";
 export const dynamic="force-dynamic";
 export default async function ProductsPage({searchParams}:{searchParams:Promise<{q?:string;category?:string}>}){
  const params=await searchParams;const q=params.q?.trim().slice(0,100)??"",category=params.category?.trim().slice(0,80)??"";
- const admin=createSupabaseAdminClient();let query=admin.from("products").select("id,name,slug,description,category,price_minor,currency,shops!inner(name,slug),product_images(storage_path,alt_text,sort_order)").eq("status","published").order("published_at",{ascending:false}).limit(60);
+ const supabase=await createSupabaseServerClient();const admin=createSupabaseAdminClient();let query=supabase.from("products").select("id,name,slug,description,category,price_minor,currency,shops!inner(name,slug),product_images(storage_path,alt_text,sort_order)").eq("status","published").order("published_at",{ascending:false}).limit(60);
  if(q)query=query.ilike("name",`%${q.replace(/[%_]/g,"")}%`);if(category)query=query.eq("category",category);
  const {data}=await query;
  const products=await Promise.all((data??[]).map(async p=>{const first=[...(p.product_images??[])].sort((a,b)=>a.sort_order-b.sort_order)[0];const signed=first?await admin.storage.from("product-images").createSignedUrl(first.storage_path,900):null;return {...p,image:signed?.data?.signedUrl??null};}));
