@@ -38,8 +38,8 @@ Mobile Money is not reusable for automatic recurring debits. The initial impleme
 
 ## Environment variables
 
-See `.env.example`. Never expose `SUPABASE_SERVICE_ROLE_KEY` or `PAYSTACK_SECRET_KEY` to browser code.
+See `.env.example`. Configure `CRON_SECRET` for the protected `/api/cron/expire-orders` endpoint and schedule it to run at least every 5 minutes. Checkout also attempts to release expired reservations before creating a new order. Never expose `SUPABASE_SERVICE_ROLE_KEY` or `PAYSTACK_SECRET_KEY` to browser code.
 
 ## Current implementation status
 
-This repository is at the initial foundation stage. The schema and integration boundaries are being established first. Full authentication screens, trader workflows, guest checkout, payment callbacks/webhooks, admin tooling, and end-to-end tests remain implementation milestones; they must not be represented as complete until verified.
+Phases 1–5 have implementation commits on `codex/marketplace-foundation`: subscription billing and webhook hardening, Super Admin foundation, trader onboarding, product management/publishing, and guest shopping/checkout/order management. The implementation has not yet been validated by a local install, lint, TypeScript build, Supabase migration execution, RLS integration tests, Paystack sandbox payments, or a production deployment. Do not apply migrations or enable live checkout until those checks pass.
