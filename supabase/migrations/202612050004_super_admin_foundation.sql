@@ -46,3 +46,76 @@ grant select on public.marketplace_billing_settings to authenticated;
 
 -- Keep the table's read policy restricted to signed-in users. The application
 -- additionally checks the Super Admin role before returning administrative data.
+
+-- Atomic settings mutation and audit write. Only the trusted server role may execute it.
+create or replace function public.admin_update_marketplace_settings(
+  p_actor uuid,
+  p_settings jsonb,
+  p_request_id text default null,
+  p_user_agent text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  before_row public.marketplace_billing_settings%rowtype;
+  after_row public.marketplace_billing_settings%rowtype;
+begin
+  if not exists (
+    select 1 from public.profiles
+    where id = p_actor and role = 'super_admin'
+  ) then
+    raise exception 'Super Admin role required';
+  end if;
+
+  select * into before_row
+  from public.marketplace_billing_settings
+  where id = true
+  for update;
+
+  if not found then raise exception 'Marketplace settings are not initialized'; end if;
+
+  update public.marketplace_billing_settings
+  set subscription_price_usd_cents = case when p_settings ? 'subscription_price_usd_cents'
+        then (p_settings ->> 'subscription_price_usd_cents')::integer else subscription_price_usd_cents end,
+      usd_to_ghs_rate = case when p_settings ? 'usd_to_ghs_rate'
+        then (p_settings ->> 'usd_to_ghs_rate')::numeric else usd_to_ghs_rate end,
+      rate_updated_at = case when p_settings ? 'usd_to_ghs_rate' then now() else rate_updated_at end,
+      rate_updated_by = case when p_settings ? 'usd_to_ghs_rate' then p_actor else rate_updated_by end,
+      product_publish_fee_mode = case when p_settings ? 'product_publish_fee_mode'
+        then p_settings ->> 'product_publish_fee_mode' else product_publish_fee_mode end,
+      product_publish_fee_minor = case when p_settings ? 'product_publish_fee_minor'
+        then (p_settings ->> 'product_publish_fee_minor')::bigint else product_publish_fee_minor end,
+      product_publish_fee_currency = case when p_settings ? 'product_publish_fee_currency'
+        then (p_settings ->> 'product_publish_fee_currency')::char(3) else product_publish_fee_currency end,
+      require_product_moderation = case when p_settings ? 'require_product_moderation'
+        then (p_settings ->> 'require_product_moderation')::boolean else require_product_moderation end,
+      updated_at = now(),
+      updated_by = p_actor
+  where id = true
+  returning * into after_row;
+
+  if after_row.product_publish_fee_mode = 'free' and after_row.product_publish_fee_minor <> 0 then
+    raise exception 'Free publishing model must have zero fee';
+  end if;
+  if after_row.product_publish_fee_mode = 'per_product' and after_row.product_publish_fee_minor <= 0 then
+    raise exception 'Per-product publishing fee must be positive';
+  end if;
+
+  insert into public.admin_audit_logs (
+    actor_id, action, target_type, target_id, before_data, after_data, request_id, user_agent
+  ) values (
+    p_actor, 'marketplace.settings.updated', 'marketplace_billing_settings',
+    'singleton', to_jsonb(before_row), to_jsonb(after_row), p_request_id, p_user_agent
+  );
+
+  return to_jsonb(after_row);
+end;
+$$;
+
+revoke all on function public.admin_update_marketplace_settings(uuid, jsonb, text, text)
+  from public, anon, authenticated;
+grant execute on function public.admin_update_marketplace_settings(uuid, jsonb, text, text)
+  to service_role;
