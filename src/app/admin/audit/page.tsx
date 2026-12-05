@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -20,7 +21,7 @@ export default async function AdminAuditPage() {
     <main style={{ maxWidth: 1100, margin: "0 auto", padding: "40px 24px" }}>
       <header style={{ display: "flex", justifyContent: "space-between", gap: 20, flexWrap: "wrap" }}>
         <div><p style={{ color: "#64748b", marginBottom: 6 }}>DIGITAL MARKET / ADMINISTRATION</p><h1 style={{ fontSize: 32, margin: 0 }}>Administrative audit history</h1></div>
-        <nav style={{ display: "flex", gap: 16 }}><a href="/admin/settings">Settings</a><a href="/">Marketplace</a></nav>
+        <nav style={{ display: "flex", gap: 16 }}><a href="/admin/settings">Settings</a><Link href="/">Marketplace</Link></nav>
       </header>
       <p style={{ color: "#64748b" }}>Latest 100 administrative events. Configuration changes include before-and-after snapshots.</p>
       {error ? <p role="alert">Audit history could not be loaded.</p> : !events?.length ? <p>No administrative events have been recorded.</p> : (
