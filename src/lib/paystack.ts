@@ -1,5 +1,4 @@
 import "server-only";
-import { verifyPaystackWebhookSignature } from "./paystack-signature";
 export { verifyPaystackWebhookSignature } from "./paystack-signature";
 
 const PAYSTACK_API = "https://api.paystack.co";
