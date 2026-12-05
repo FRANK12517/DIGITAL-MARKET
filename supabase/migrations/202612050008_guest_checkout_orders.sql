@@ -209,3 +209,45 @@ using (
   or exists(select 1 from public.order_items oi where oi.order_id=id and oi.trader_id=(select auth.uid()))
 );
 grant select on public.orders,public.order_items to authenticated;
+
+-- Trader fulfilment updates are scoped to the authenticated trader's own order line.
+create or replace function public.update_trader_order_item_status(
+  p_trader_id uuid,p_order_item_id uuid,p_next_status text
+) returns text
+language plpgsql security definer set search_path = ''
+as $$
+declare item_row public.order_items%rowtype; order_row public.orders%rowtype;
+begin
+  if p_next_status not in ('processing','shipped','delivered') then
+    raise exception 'Unsupported fulfilment status';
+  end if;
+  select * into item_row from public.order_items
+    where id=p_order_item_id and trader_id=p_trader_id for update;
+  if not found then raise exception 'Order item not found for trader'; end if;
+  select * into order_row from public.orders where id=item_row.order_id for update;
+  if not found or order_row.payment_status <> 'success' then
+    raise exception 'Only paid orders can be fulfilled';
+  end if;
+  if item_row.fulfilment_status='delivered' then
+    raise exception 'Delivered order items cannot be changed';
+  end if;
+  if (item_row.fulfilment_status='pending' and p_next_status not in ('processing'))
+     or (item_row.fulfilment_status='processing' and p_next_status not in ('shipped'))
+     or (item_row.fulfilment_status='shipped' and p_next_status not in ('delivered')) then
+    raise exception 'Invalid fulfilment status transition';
+  end if;
+  update public.order_items set fulfilment_status=p_next_status where id=item_row.id;
+  if not exists(select 1 from public.order_items where order_id=item_row.order_id and fulfilment_status<>'delivered') then
+    update public.orders set fulfilment_status='delivered',updated_at=now() where id=order_row.id;
+  elsif exists(select 1 from public.order_items where order_id=item_row.order_id and fulfilment_status='shipped') then
+    update public.orders set fulfilment_status='shipped',updated_at=now() where id=order_row.id;
+  elsif exists(select 1 from public.order_items where order_id=item_row.order_id and fulfilment_status='processing') then
+    update public.orders set fulfilment_status='processing',updated_at=now() where id=order_row.id;
+  end if;
+  return p_next_status;
+end;
+$$;
+revoke all on function public.update_trader_order_item_status(uuid,uuid,text)
+  from public,anon,authenticated;
+grant execute on function public.update_trader_order_item_status(uuid,uuid,text)
+  to service_role;
