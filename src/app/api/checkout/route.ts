@@ -22,6 +22,8 @@ export async function POST(request:Request){
   const tokenHash=createHash("sha256").update(token).digest("hex");
   const reference="dm_order_"+randomUUID().replaceAll("-","");
   const admin=createSupabaseAdminClient();
+  const {error:cleanupError}=await admin.rpc("expire_guest_order_reservations");
+  if(cleanupError)console.error("Pre-checkout reservation cleanup failed",cleanupError);
   const {data:order,error}=await admin.rpc("create_guest_checkout",{
    p_reference:reference,p_customer_name:name,p_customer_email:email,p_customer_phone:phone,
    p_delivery_address:address,p_items:normalized,p_guest_token_hash:tokenHash
