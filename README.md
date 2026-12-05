@@ -30,7 +30,7 @@ Mobile Money is not reusable for automatic recurring debits. The initial impleme
 
 1. Use Node.js 22 or later.
 2. Copy `.env.example` to `.env.local`.
-3. Create a Supabase project and apply the SQL migration in `supabase/migrations`.
+3. Create a dedicated Supabase test project first. Review and apply the ordered migrations only after the dry-run plan is confirmed.
 4. Configure Supabase Auth redirect URLs and a private product image bucket.
 5. Add Paystack test keys.
 6. Install dependencies with `npm install`.
@@ -38,8 +38,8 @@ Mobile Money is not reusable for automatic recurring debits. The initial impleme
 
 ## Environment variables
 
-See `.env.example`. Never expose `SUPABASE_SERVICE_ROLE_KEY` or `PAYSTACK_SECRET_KEY` to browser code.
+See `.env.example`. Configure `CRON_SECRET` for the protected `/api/cron/expire-orders` endpoint and schedule it to run at least every 5 minutes. Checkout also attempts to release expired reservations before creating a new order. Never expose `SUPABASE_SERVICE_ROLE_KEY` or `PAYSTACK_SECRET_KEY` to browser code.
 
 ## Current implementation status
 
-This repository is at the initial foundation stage. The schema and integration boundaries are being established first. Full authentication screens, trader workflows, guest checkout, payment callbacks/webhooks, admin tooling, and end-to-end tests remain implementation milestones; they must not be represented as complete until verified.
+Phases 1–5 are implemented on `codex/marketplace-foundation`. The security verification phase adds migration `202612050009_security_privilege_hardening.sql`, a read-only SQL audit, timestamped Paystack webhook signature verification (`Paystack-Signature`) with legacy fallback, signature unit tests, and manual GitHub Actions workflows for a dedicated Supabase test database and Paystack test-mode transactions. GitHub Actions is validating these latest changes. No hosted Supabase project has been provisioned or connected from this session, no migration has been applied to a database, and no Paystack test transaction or webhook has been executed. Follow `docs/SECURITY-AND-PAYSTACK-VERIFICATION.md`; do not merge or enable live payments until its evidence checklist is complete.

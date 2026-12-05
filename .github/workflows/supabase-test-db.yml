@@ -1,0 +1,60 @@
+name: Supabase Test Database Verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply_migrations:
+        description: "Apply pending migrations to the dedicated TEST project (never production)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Require dedicated test database secret
+        shell: bash
+        run: |
+          if [[ -z "$SUPABASE_TEST_DB_URL" ]]; then
+            echo "::error::Add SUPABASE_TEST_DB_URL as a GitHub Actions secret for the dedicated, disposable test project."
+            exit 1
+          fi
+          if [[ "$SUPABASE_TEST_DB_URL" != postgresql://* && "$SUPABASE_TEST_DB_URL" != postgres://* ]]; then
+            echo "::error::SUPABASE_TEST_DB_URL must be a PostgreSQL connection URL."
+            exit 1
+          fi
+      - name: Install Supabase CLI
+        run: npx --yes supabase@latest --version
+      - name: Show pending migration plan (no database writes)
+        run: npx --yes supabase@latest db push --dry-run --remote="$SUPABASE_TEST_DB_URL"
+      - name: Apply migrations to dedicated test database only
+        if: ${{ inputs.apply_migrations }}
+        run: npx --yes supabase@latest db push --yes --remote="$SUPABASE_TEST_DB_URL"
+      - name: Check migration history
+        if: ${{ inputs.apply_migrations }}
+        run: npx --yes supabase@latest migration list --remote="$SUPABASE_TEST_DB_URL"
+      - name: Install PostgreSQL client
+        if: ${{ inputs.apply_migrations }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Run read-only database security audit
+        if: ${{ inputs.apply_migrations }}
+        run: psql "$SUPABASE_TEST_DB_URL" --set=ON_ERROR_STOP=1 --file=supabase/verification/security-audit.sql
+      - name: Run Supabase database advisors
+        if: ${{ inputs.apply_migrations }}
+        run: npx --yes supabase@latest db advisors --remote="$SUPABASE_TEST_DB_URL" --fail-on error
+      - name: Run Supabase SQL lint
+        if: ${{ inputs.apply_migrations }}
+        run: npx --yes supabase@latest db lint --remote="$SUPABASE_TEST_DB_URL" --fail-on error

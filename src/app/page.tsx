@@ -1,42 +1,10 @@
-const categories = ["Fashion", "Electronics", "Home & Living", "Beauty", "Food & Groceries", "Sports"];
-
-export default function HomePage() {
-  return (
-    <main>
-      <header style={{ background: "#fff", borderBottom: "1px solid #e5e7eb" }}>
-        <div style={{ maxWidth: 1180, margin: "0 auto", padding: "20px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 20 }}>
-          <a href="/" style={{ fontSize: 24, fontWeight: 800, color: "#14532d" }}>Digital Market</a>
-          <nav style={{ display: "flex", gap: 20, alignItems: "center" }}>
-            <a href="/trader/register">Become a Trader</a>
-            <a href="/trader/login">Trader Login</a>
-          </nav>
-        </div>
-      </header>
-      <section style={{ background: "#14532d", color: "white", padding: "76px 24px" }}>
-        <div style={{ maxWidth: 1180, margin: "0 auto" }}>
-          <p style={{ textTransform: "uppercase", letterSpacing: 2, fontSize: 13, fontWeight: 700 }}>One marketplace. Many independent businesses.</p>
-          <h1 style={{ maxWidth: 760, fontSize: "clamp(38px, 6vw, 64px)", lineHeight: 1.05, margin: "18px 0" }}>Discover products from traders across the marketplace.</h1>
-          <p style={{ maxWidth: 620, fontSize: 18, lineHeight: 1.7, color: "#dcfce7" }}>Explore products and shop as a guest. No customer account is required to browse or buy.</p>
-          <form action="/products" style={{ display: "flex", maxWidth: 620, marginTop: 28, background: "white", borderRadius: 10, padding: 6 }}>
-            <input name="q" aria-label="Search products" placeholder="What are you looking for?" style={{ flex: 1, minWidth: 0, border: 0, padding: 14, outline: 0, color: "#172033" }} />
-            <button style={{ border: 0, borderRadius: 7, background: "#facc15", padding: "0 22px", fontWeight: 700, cursor: "pointer" }}>Search</button>
-          </form>
-        </div>
-      </section>
-      <section style={{ maxWidth: 1180, margin: "0 auto", padding: "48px 24px" }}>
-        <h2 style={{ fontSize: 28 }}>Shop by category</h2>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 14, marginTop: 22 }}>
-          {categories.map((category) => <a key={category} href={"/products?category=" + encodeURIComponent(category)} style={{ background: "white", border: "1px solid #e5e7eb", borderRadius: 12, padding: 22, fontWeight: 700 }}>{category}</a>)}
-        </div>
-      </section>
-      <section style={{ maxWidth: 1180, margin: "0 auto", padding: "0 24px 64px" }}>
-        <div style={{ background: "white", border: "1px solid #e5e7eb", borderRadius: 14, padding: 28 }}>
-          <h2 style={{ marginTop: 0 }}>Are you a trader?</h2>
-          <p>Open your shop, list your products, and reach customers through Digital Market.</p>
-          <p>New traders receive a three-month free grace period. Thereafter, the subscription is US$20 for each three-month period.</p>
-          <a href="/trader/register" style={{ display: "inline-block", background: "#14532d", color: "white", padding: "12px 18px", borderRadius: 8, fontWeight: 700 }}>Register as a trader</a>
-        </div>
-      </section>
-    </main>
-  );
+import Link from "next/link";
+import {createSupabaseServerClient} from "@/lib/supabase/server";
+import {createSupabaseAdminClient} from "@/lib/supabase/admin";
+const categories=["Fashion","Electronics","Home & Living","Beauty","Food & Groceries","Sports","Books","Other"];
+export const dynamic="force-dynamic";
+export default async function HomePage(){
+ const supabase=await createSupabaseServerClient();const admin=createSupabaseAdminClient();const {data:products}=await supabase.from("products").select("id,name,slug,price_minor,currency,shops!inner(name,slug),product_images(storage_path,alt_text,sort_order)").eq("status","published").order("published_at",{ascending:false}).limit(8);
+ const cards=await Promise.all((products??[]).map(async p=>{const img=[...(p.product_images??[])].sort((a,b)=>a.sort_order-b.sort_order)[0];const signed=img?await admin.storage.from("product-images").createSignedUrl(img.storage_path,900):null;return {...p,image:signed?.data?.signedUrl??null};}));
+ return <main><header className="market-header"><Link href="/" className="market-brand">Digital Market</Link><nav><Link href="/products">Browse products</Link><Link href="/cart">Cart</Link><Link href="/signup">Become a Trader</Link><Link href="/trader/login">Trader Login</Link></nav></header><section className="market-hero"><div><p className="eyebrow">ONE MARKETPLACE. MANY INDEPENDENT BUSINESSES.</p><h1>Discover products from traders across the marketplace.</h1><p>Explore and shop as a guest. No customer account is required to browse.</p><form action="/products" className="search-bar"><input name="q" placeholder="What are you looking for?"/><button className="primary-button">Search</button></form></div></section><section className="market-section"><h2>Shop by category</h2><div className="category-grid">{categories.map(c=><Link key={c} href={"/products?category="+encodeURIComponent(c)}>{c}</Link>)}</div></section><section className="market-section"><div className="dashboard-header"><h2>Recently published</h2><Link href="/products">View all products</Link></div><div className="product-grid">{cards.map(p=><Link className="product-card" key={p.id} href={`/shop/${p.shops[0]?.slug}/product/${p.slug}`}>{p.image?<img src={p.image} alt={p.name}/>:<div className="product-placeholder">No image</div>}<div><h2>{p.name}</h2><p className="muted">{p.shops[0]?.name}</p><strong>{p.currency} {(Number(p.price_minor)/100).toFixed(2)}</strong></div></Link>)}</div>{!cards.length&&<p className="muted">New products will appear here when traders publish them.</p>}</section><section className="market-section"><div className="panel"><h2>Are you a trader?</h2><p>Open your shop, list products and reach customers. New traders receive an individual three-month free trial.</p><Link className="primary-button" href="/signup">Register as a trader</Link></div></section></main>;
 }
