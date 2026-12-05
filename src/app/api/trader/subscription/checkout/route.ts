@@ -83,12 +83,18 @@ export async function POST() {
           fx_rate_timestamp: settings.rate_updated_at
         }
       });
-      await admin.from("payment_transactions").update({
+      if (initialized.reference !== reference || !initialized.authorization_url || !initialized.access_code) {
+        throw new Error("Paystack returned an incomplete or mismatched checkout response.");
+      }
+      const { error: checkoutUpdateError } = await admin.from("payment_transactions").update({
         status: "pending",
         paystack_access_code: initialized.access_code,
         authorization_url: initialized.authorization_url,
         updated_at: new Date().toISOString()
       }).eq("id", payment.id);
+      if (checkoutUpdateError) {
+        throw new Error("Paystack initialized checkout but its details could not be saved. Contact support before retrying.");
+      }
       return NextResponse.json({
         authorizationUrl: initialized.authorization_url,
         reference,
